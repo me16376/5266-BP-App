@@ -730,3 +730,71 @@ a {
 }
 
 
+
+
+/* Floating Progress Badge (Bottom-Left) */
+.quiz-floating-progress-left {
+  position: fixed;
+  bottom: 25px;
+  left: 25px;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  transition: all 0.25s ease-in-out;
+  animation: quizSlideInLeft 0.3s ease forwards;
+}
+
+@keyframes quizSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.quiz-progress-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(30, 64, 175, 0.09), 0 1px 3px rgba(0, 0, 0, 0.04);
+  white-space: nowrap;
+  user-select: none;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.quiz-progress-pill-badge:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 6px 18px rgba(30, 64, 175, 0.14);
+}
+
+.quiz-pill-divider {
+  color: #94a3b8;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+@media (max-width: 768px) {
+  .quiz-floating-progress-left {
+    bottom: 15px;
+    left: 12px;
+    z-index: 990;
+  }
+  .quiz-progress-pill-badge {
+    font-size: 12px !important;
+    padding: 6px 12px !important;
+    gap: 8px !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1) !important;
+  }
+}

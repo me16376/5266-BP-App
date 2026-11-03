@@ -12,6 +12,9 @@ import {
   Laptop
 } from 'lucide-react';
 import QuestionCard from '../../../../components/QuestionCard';
+import PracticeProgressPill from '../../../../components/PracticeProgressPill';
+import PracticePagination from '../../../../components/PracticePagination';
+import { toBengaliNumber } from '../../../../lib/searchUtils';
 import { loadIctQuestions, cleanIctTitle } from '../../../../lib/ictData';
 import { useAuth } from '../../../../lib/authContext';
 import LoginRequiredModal from '../../../../components/LoginRequiredModal';
@@ -29,7 +32,8 @@ function IctPracticeContent() {
   const [loading, setLoading] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedRange, setSelectedRange] = useState('all');
-  const [visibleCount, setVisibleCount] = useState(100);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [answeredQuestions, setAnsweredQuestions] = useState({});
 
   const isOwner = user?.role === 'owner';
   const isAdmin = user?.role === 'admin';
@@ -42,8 +46,9 @@ function IctPracticeContent() {
       return;
     }
     setLoading(true);
-    setVisibleCount(100);
+    setPageIndex(0);
     setSelectedRange('all');
+    setAnsweredQuestions({});
     loadIctQuestions(examSlug).then(res => {
       setExamData(res.exam);
       setQuestions(res.questions || []);
@@ -54,18 +59,18 @@ function IctPracticeContent() {
     });
   }, [examSlug, isAuthorized]);
 
-  // Range chunks: 1-100, 101-200...
+  // Range chunks: 1-200, 201-400...
   const rangeChunks = useMemo(() => {
     const total = questions.length;
-    if (total <= 100) return [];
+    if (total <= 200) return [];
     const chunks = [];
-    for (let start = 1; start <= total; start += 100) {
-      const end = Math.min(start + 99, total);
+    for (let start = 1; start <= total; start += 200) {
+      const end = Math.min(start + 199, total);
       chunks.push({
         id: `${start}-${end}`,
         start,
         end,
-        label: `${start} - ${end}`
+        label: `${toBengaliNumber(start)} - ${toBengaliNumber(end)}`
       });
     }
     return chunks;
@@ -99,6 +104,26 @@ function IctPracticeContent() {
       return true;
     });
   }, [rangedQuestions, searchFilter]);
+
+  const PAGE_SIZE = 200;
+  const totalPages = Math.ceil(filteredQuestions.length / PAGE_SIZE) || 1;
+  const currentChunkIndex = Math.min(pageIndex, Math.max(0, totalPages - 1));
+
+  const displayedQuestions = useMemo(() => {
+    const start = currentChunkIndex * PAGE_SIZE;
+    return filteredQuestions.slice(start, start + PAGE_SIZE);
+  }, [filteredQuestions, currentChunkIndex]);
+
+  const answeredCount = useMemo(() => {
+    return Object.keys(answeredQuestions).length;
+  }, [answeredQuestions]);
+
+  const handleSelectOption = (opt, qKey) => {
+    setAnsweredQuestions(prev => {
+      if (prev[qKey]) return prev;
+      return { ...prev, [qKey]: opt };
+    });
+  };
 
   // 1. Loading State while checking auth
   if (authLoading) {
@@ -331,7 +356,7 @@ function IctPracticeContent() {
                 প্রশ্ন রেঞ্জ ফিল্টার:
               </span>
               <button
-                onClick={() => { setSelectedRange('all'); setVisibleCount(100); }}
+                onClick={() => { setSelectedRange('all'); setPageIndex(0); }}
                 style={{
                   padding: '5px 12px',
                   borderRadius: '6px',
@@ -343,14 +368,14 @@ function IctPracticeContent() {
                   color: selectedRange === 'all' ? '#047857' : '#475569'
                 }}
               >
-                সকল প্রশ্ন ({questions.length})
+                সকল প্রশ্ন ({toBengaliNumber(questions.length)})
               </button>
               {rangeChunks.map(chunk => {
                 const isSelected = selectedRange === chunk.id;
                 return (
                   <button
                     key={chunk.id}
-                    onClick={() => { setSelectedRange(chunk.id); setVisibleCount(100); }}
+                    onClick={() => { setSelectedRange(chunk.id); setPageIndex(0); }}
                     style={{
                       padding: '5px 12px',
                       borderRadius: '6px',
@@ -375,7 +400,7 @@ function IctPracticeContent() {
             <input
               type="text"
               value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
+              onChange={(e) => { setSearchFilter(e.target.value); setPageIndex(0); }}
               placeholder="এই অধ্যায়ের নির্দিষ্ট কোনো প্রশ্ন বা টপিক খুঁজুন..."
               className="input-glass"
               style={{ paddingLeft: '38px', height: '40px', fontSize: '0.88rem' }}
@@ -396,32 +421,44 @@ function IctPracticeContent() {
         ) : (
           <div>
             <div style={{ marginBottom: '16px', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-              প্রদর্শিত হচ্ছে: <strong>{Math.min(visibleCount, filteredQuestions.length)}</strong> / {filteredQuestions.length} টি প্রশ্ন
+              প্রদর্শিত হচ্ছে: <strong>{toBengaliNumber(displayedQuestions.length)}</strong> / {toBengaliNumber(filteredQuestions.length)} টি প্রশ্ন
+              {filteredQuestions.length > PAGE_SIZE && ` (পৃষ্ঠা ${toBengaliNumber(currentChunkIndex + 1)} / ${toBengaliNumber(totalPages)})`}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {filteredQuestions.slice(0, visibleCount).map((q, idx) => (
-                <QuestionCard
-                  key={q.id || idx}
-                  question={q}
-                  index={q.originalIndex !== undefined ? q.originalIndex : idx}
-                  mode={mode}
-                />
-              ))}
+              {displayedQuestions.map((q, idx) => {
+                const qKey = q.id !== undefined && q.id !== null ? `id_${q.id}` : `idx_${q.originalIndex ?? (currentChunkIndex * PAGE_SIZE + idx)}`;
+                return (
+                  <QuestionCard
+                    key={q.id || qKey}
+                    question={q}
+                    index={q.originalIndex !== undefined ? q.originalIndex : (currentChunkIndex * PAGE_SIZE + idx)}
+                    mode={mode}
+                    selectedOption={answeredQuestions[qKey]}
+                    onSelectOption={(opt) => handleSelectOption(opt, qKey)}
+                  />
+                );
+              })}
             </div>
 
-            {visibleCount < filteredQuestions.length && (
-              <div style={{ textAlign: 'center', marginTop: '32px' }}>
-                <button
-                  onClick={() => setVisibleCount(prev => prev + 100)}
-                  className="btn-secondary"
-                  style={{ padding: '12px 32px', fontSize: '0.95rem' }}
-                >
-                  আরো ১০০টি প্রশ্ন লোড করুন ({filteredQuestions.length - visibleCount} টি বাকি)
-                </button>
-              </div>
-            )}
+            {/* 200 MCQ Next/Prev Navigation */}
+            <PracticePagination
+              currentPage={currentChunkIndex}
+              totalPages={totalPages}
+              totalQuestions={filteredQuestions.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={(newPg) => setPageIndex(newPg)}
+            />
           </div>
+        )}
+
+        {/* Floating Bottom-Left Progress Pill */}
+        {!loading && filteredQuestions.length > 0 && (
+          <PracticeProgressPill
+            totalCount={filteredQuestions.length}
+            answeredCount={answeredCount}
+            rangeCount={displayedQuestions.length}
+          />
         )}
       </div>
     </div>

@@ -40,8 +40,8 @@ function prepareExplanation(rawExp) {
 // Digits mapping
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 const toBengaliNumber = (num) => {
-  if (num === undefined || num === null) return '০';
-  return String(num).replace(/[0-9]/g, (d) => BENGALI_DIGITS[d]);
+  if (num === undefined || num === null || num === '' || isNaN(Number(num))) return '০';
+  return String(num).replace(/[0-9]/g, (d) => BENGALI_DIGITS[d]) || '০';
 };
 
 const formatScore = (val) => {
@@ -1642,7 +1642,7 @@ function MostImportantSmartQuestionsContent() {
               <span className="quiz-pill-divider">|</span>
               <span>রেঞ্জ: <strong>{toBengaliNumber(displayQuestions.length)}</strong></span>
               <span className="quiz-pill-divider">|</span>
-              <span>সম্পন্ন: <strong id="progressDoneQ">{toBengaliNumber(answeredTotal)}</strong></span>
+              <span>সম্পন্ন: <strong id="progressDoneQ">{toBengaliNumber(answeredTotal) || '০'}</strong></span>
               <span className="quiz-pill-divider">|</span>
               <span>বাকি: <strong id="progressLeftQ">{toBengaliNumber(Math.max(0, filteredQuestions.length - answeredTotal))}</strong></span>
             </>
@@ -1650,7 +1650,7 @@ function MostImportantSmartQuestionsContent() {
             <>
               <span>মোট প্রশ্ন: <strong id="progressTotalQ">{toBengaliNumber(questionsTotal)}</strong></span>
               <span className="quiz-pill-divider">|</span>
-              <span>সম্পন্ন: <strong id="progressDoneQ">{toBengaliNumber(answeredTotal)}</strong></span>
+              <span>সম্পন্ন: <strong id="progressDoneQ">{toBengaliNumber(answeredTotal) || '০'}</strong></span>
               <span className="quiz-pill-divider">|</span>
               <span>বাকি: <strong id="progressLeftQ">{toBengaliNumber(questionsLeft)}</strong></span>
             </>

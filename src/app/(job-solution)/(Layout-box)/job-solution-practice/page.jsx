@@ -12,6 +12,9 @@ import {
   Layers
 } from 'lucide-react';
 import QuestionCard from '../../../../components/QuestionCard';
+import PracticeProgressPill from '../../../../components/PracticeProgressPill';
+import PracticePagination from '../../../../components/PracticePagination';
+import { toBengaliNumber } from '../../../../lib/searchUtils';
 import ExamPickerView from '../../../../components/ExamPickerView';
 import { loadExamQuestions, cleanExamTitle } from '../../../../lib/examsData';
 import { useAuth } from '../../../../lib/authContext';
@@ -31,7 +34,8 @@ function PracticeContent() {
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('all');
   const [selectedRange, setSelectedRange] = useState('all');
-  const [visibleCount, setVisibleCount] = useState(100);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [answeredQuestions, setAnsweredQuestions] = useState({});
 
   const isOwner = user?.role === 'owner';
   const isAdmin = user?.role === 'admin';
@@ -44,8 +48,9 @@ function PracticeContent() {
       return;
     }
     setLoading(true);
-    setVisibleCount(100);
+    setPageIndex(0);
     setSelectedRange('all');
+    setAnsweredQuestions({});
     loadExamQuestions(examSlug).then(res => {
       setExamData(res.exam);
       setQuestions(res.questions || []);
@@ -65,18 +70,18 @@ function PracticeContent() {
     return Array.from(set);
   }, [questions]);
 
-  // Range chunks: 1-100, 101-200, 201-300...
+  // Range chunks: 1-200, 201-400, 401-600...
   const rangeChunks = useMemo(() => {
     const total = questions.length;
-    if (total <= 100) return [];
+    if (total <= 200) return [];
     const chunks = [];
-    for (let start = 1; start <= total; start += 100) {
-      const end = Math.min(start + 99, total);
+    for (let start = 1; start <= total; start += 200) {
+      const end = Math.min(start + 199, total);
       chunks.push({
         id: `${start}-${end}`,
         start,
         end,
-        label: `${start} - ${end}`
+        label: `${toBengaliNumber(start)} - ${toBengaliNumber(end)}`
       });
     }
     return chunks;
@@ -113,6 +118,26 @@ function PracticeContent() {
       return true;
     });
   }, [rangedQuestions, selectedSubject, searchFilter]);
+
+  const PAGE_SIZE = 200;
+  const totalPages = Math.ceil(filteredQuestions.length / PAGE_SIZE) || 1;
+  const currentChunkIndex = Math.min(pageIndex, Math.max(0, totalPages - 1));
+
+  const displayedQuestions = useMemo(() => {
+    const start = currentChunkIndex * PAGE_SIZE;
+    return filteredQuestions.slice(start, start + PAGE_SIZE);
+  }, [filteredQuestions, currentChunkIndex]);
+
+  const answeredCount = useMemo(() => {
+    return Object.keys(answeredQuestions).length;
+  }, [answeredQuestions]);
+
+  const handleSelectOption = (opt, qKey) => {
+    setAnsweredQuestions(prev => {
+      if (prev[qKey]) return prev;
+      return { ...prev, [qKey]: opt };
+    });
+  };
 
   // 1. Loading State while checking auth
   if (authLoading) {
@@ -373,15 +398,15 @@ function PracticeContent() {
           </h1>
 
           <div style={{ fontSize: '0.92rem', color: 'var(--text-muted)' }}>
-            মোট প্রশ্ন: <strong style={{ color: '#0f172a' }}>{questions.length}</strong> টি
+            মোট প্রশ্ন: <strong style={{ color: '#0f172a' }}>{toBengaliNumber(questions.length)}</strong> টি
             {selectedRange !== 'all' && (
               <span className="badge badge-emerald" style={{ marginLeft: '8px', fontSize: '0.8rem', padding: '3px 10px' }}>
-                রেঞ্জ: {selectedRange}
+                রেঞ্জ: {selectedRange.split('-').map(toBengaliNumber).join(' - ')}
               </span>
             )}
-            {subjects.length > 0 && ` • বিষয় অন্তর্ভুক্ত: ${subjects.length} টি`}
-            {filteredQuestions.length !== questions.length && ` • ফিল্টার অনুযায়ী: ${filteredQuestions.length} টি`}
-            {selectedRange === 'all' && filteredQuestions.length > visibleCount && ` (প্রথম ${visibleCount}টি দেখানো হচ্ছে)`}
+            {subjects.length > 0 && ` • বিষয় অন্তর্ভুক্ত: ${toBengaliNumber(subjects.length)} টি`}
+            {filteredQuestions.length !== questions.length && ` • ফিল্টার অনুযায়ী: ${toBengaliNumber(filteredQuestions.length)} টি`}
+            {filteredQuestions.length > PAGE_SIZE && ` (পৃষ্ঠা ${toBengaliNumber(currentChunkIndex + 1)} / ${toBengaliNumber(totalPages)})`}
           </div>
 
           {/* Search, Subject & Range Filter Bar */}
@@ -401,7 +426,7 @@ function PracticeContent() {
                 value={searchFilter}
                 onChange={(e) => {
                   setSearchFilter(e.target.value);
-                  setVisibleCount(100);
+                  setPageIndex(0);
                 }}
                 placeholder="এই পরীক্ষার প্রশ্ন বা ব্যাখ্যায় খুঁজুন..."
                 className="input-glass"
@@ -415,7 +440,7 @@ function PracticeContent() {
                 value={selectedSubject}
                 onChange={(e) => {
                   setSelectedSubject(e.target.value);
-                  setVisibleCount(100);
+                  setPageIndex(0);
                 }}
                 className="input-glass"
                 style={{ height: '42px', fontSize: '0.88rem', cursor: 'pointer' }}
@@ -433,7 +458,7 @@ function PracticeContent() {
                 value={selectedRange}
                 onChange={(e) => {
                   setSelectedRange(e.target.value);
-                  setVisibleCount(100);
+                  setPageIndex(0);
                 }}
                 className="input-glass"
                 style={{
@@ -477,53 +502,40 @@ function PracticeContent() {
           </div>
         ) : (
           <div>
-            {filteredQuestions.slice(0, visibleCount).map((q, idx) => (
-              <QuestionCard
-                key={q.id || idx}
-                question={q}
-                index={q.originalIndex ?? idx}
-                mode={mode}
-              />
-            ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {displayedQuestions.map((q, idx) => {
+                const qKey = q.id !== undefined && q.id !== null ? `id_${q.id}` : `idx_${q.originalIndex ?? (currentChunkIndex * PAGE_SIZE + idx)}`;
+                return (
+                  <QuestionCard
+                    key={q.id || qKey}
+                    question={q}
+                    index={q.originalIndex ?? (currentChunkIndex * PAGE_SIZE + idx)}
+                    mode={mode}
+                    selectedOption={answeredQuestions[qKey]}
+                    onSelectOption={(opt) => handleSelectOption(opt, qKey)}
+                  />
+                );
+              })}
+            </div>
 
-            {/* Load More Controls for large question banks */}
-            {visibleCount < filteredQuestions.length && (
-              <div style={{
-                textAlign: 'center',
-                margin: '36px 0 20px',
-                padding: '24px',
-                background: '#ffffff',
-                borderRadius: '16px',
-                border: '1px solid #e2e8f0',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '12px'
-              }}>
-                <div style={{ fontSize: '0.92rem', color: 'var(--text-muted)' }}>
-                  মোট {filteredQuestions.length} টি প্রশ্নের মধ্যে প্রথম <strong>{visibleCount}</strong> টি দেখানো হয়েছে।
-                </div>
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button
-                    onClick={() => setVisibleCount(prev => Math.min(filteredQuestions.length, prev + 50))}
-                    className="btn-primary"
-                    style={{ padding: '12px 28px', fontSize: '0.94rem' }}
-                  >
-                    আরো ৫০টি প্রশ্ন লোড করুন (বাকি {filteredQuestions.length - visibleCount}টি)
-                  </button>
-                  {filteredQuestions.length - visibleCount > 50 && (
-                    <button
-                      onClick={() => setVisibleCount(filteredQuestions.length)}
-                      className="btn-secondary"
-                      style={{ padding: '12px 22px', fontSize: '0.94rem' }}
-                    >
-                      সকল প্রশ্ন একসাথে লোড করুন ({filteredQuestions.length}টি)
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
+            {/* 200 MCQ Next/Prev Navigation */}
+            <PracticePagination
+              currentPage={currentChunkIndex}
+              totalPages={totalPages}
+              totalQuestions={filteredQuestions.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={(newPg) => setPageIndex(newPg)}
+            />
           </div>
+        )}
+
+        {/* Floating Bottom-Left Progress Pill */}
+        {!loading && filteredQuestions.length > 0 && (
+          <PracticeProgressPill
+            totalCount={filteredQuestions.length}
+            answeredCount={answeredCount}
+            rangeCount={displayedQuestions.length}
+          />
         )}
       </div>
     </div>

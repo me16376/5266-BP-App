@@ -142,7 +142,7 @@ export default function QuestionCard({
   showRepeatInfo = false
 }) {
   const [localSelected, setLocalSelected] = useState(null);
-  const [showExplanation, setShowExplanation] = useState(mode === 'read');
+  const [showExplanation, setShowExplanation] = useState(mode === 'read' || Boolean(selectedOption));
   const [bookmarked, setBookmarked] = useState(() => isBookmarked(question?.id));
   const [copied, setCopied] = useState(false);
   const [aiNotice, setAiNotice] = useState(false);
@@ -151,7 +151,13 @@ export default function QuestionCard({
   const isPractice = mode === 'practice';
   const isRead = mode === 'read';
   const actualShowResult = Boolean(showResult || isSubmitted);
-  const activeSelection = isExam ? (selectedOption ?? userAnswer) : localSelected;
+  const activeSelection = isExam ? (selectedOption ?? userAnswer) : (selectedOption !== null && selectedOption !== undefined ? selectedOption : localSelected);
+
+  React.useEffect(() => {
+    if (selectedOption !== null && selectedOption !== undefined) {
+      setShowExplanation(true);
+    }
+  }, [selectedOption]);
 
   const isEnglishQuestion = React.useMemo(() => {
     if (question?.subject && (/english/i.test(question.subject) || /ইংরেজি/i.test(question.subject))) return true;
@@ -186,9 +192,12 @@ export default function QuestionCard({
       return;
     }
 
-    if (isPractice && !localSelected) {
+    if (isPractice && !activeSelection) {
       setLocalSelected(opt);
       setShowExplanation(true);
+      if (onSelectOption) {
+        onSelectOption(opt, question?.id !== undefined ? question.id : index);
+      }
     }
   };
 

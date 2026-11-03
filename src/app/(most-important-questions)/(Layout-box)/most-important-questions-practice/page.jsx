@@ -15,6 +15,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 import QuestionCard from '../../../../components/QuestionCard';
+import PracticeProgressPill from '../../../../components/PracticeProgressPill';
+import PracticePagination from '../../../../components/PracticePagination';
 import { loadMostImportantQuestions, cleanMostImportantTitle } from '../../../../lib/mostImportantData';
 import { useAuth } from '../../../../lib/authContext';
 import LoginRequiredModal from '../../../../components/LoginRequiredModal';
@@ -43,6 +45,7 @@ function MostImportantPracticeContent() {
   const [sortOrder, setSortOrder] = useState('repeat-desc');
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
+  const [answeredQuestions, setAnsweredQuestions] = useState({});
 
   const isOwner = user?.role === 'owner';
   const isAdmin = user?.role === 'admin';
@@ -57,6 +60,7 @@ function MostImportantPracticeContent() {
     setLoading(true);
     setCurrentPage(1);
     setSelectedRange('all');
+    setAnsweredQuestions({});
     loadMostImportantQuestions(examSlug).then(res => {
       setExamData(res.exam);
       setQuestions(res.questions || []);
@@ -129,15 +133,15 @@ function MostImportantPracticeContent() {
   // 2. Dynamic range chunks based on the filtered pool
   const rangeChunks = useMemo(() => {
     const total = filteredAndSortedPool.length;
-    if (total <= 100) return [];
+    if (total <= 200) return [];
     const chunks = [];
-    for (let start = 1; start <= total; start += 100) {
-      const end = Math.min(start + 99, total);
+    for (let start = 1; start <= total; start += 200) {
+      const end = Math.min(start + 199, total);
       chunks.push({
         id: `${start}-${end}`,
         start,
         end,
-        label: `${start} - ${end}`
+        label: `${toBengaliNumber(start)} - ${toBengaliNumber(end)}`
       });
     }
     return chunks;
@@ -155,18 +159,34 @@ function MostImportantPracticeContent() {
     return filteredAndSortedPool.slice(start - 1, end);
   }, [filteredAndSortedPool, selectedRange]);
 
+  // Effective page size strictly capped at 200 to prevent browser hanging
+  const effectivePageSize = useMemo(() => {
+    if (pageSize === 'all') return 200;
+    const num = Number(pageSize) || 25;
+    return Math.min(num, 200);
+  }, [pageSize]);
+
   // Total pages
   const totalPages = useMemo(() => {
-    if (pageSize === 'all' || pageSize <= 0) return 1;
-    return Math.ceil(filteredAndSortedQuestions.length / pageSize) || 1;
-  }, [filteredAndSortedQuestions.length, pageSize]);
+    return Math.ceil(filteredAndSortedQuestions.length / effectivePageSize) || 1;
+  }, [filteredAndSortedQuestions.length, effectivePageSize]);
 
-  // Displayed questions for current page
+  // Displayed questions for current page (never > 200)
   const displayedQuestions = useMemo(() => {
-    if (pageSize === 'all') return filteredAndSortedQuestions;
-    const start = (currentPage - 1) * pageSize;
-    return filteredAndSortedQuestions.slice(start, start + pageSize);
-  }, [filteredAndSortedQuestions, currentPage, pageSize]);
+    const start = (currentPage - 1) * effectivePageSize;
+    return filteredAndSortedQuestions.slice(start, start + effectivePageSize);
+  }, [filteredAndSortedQuestions, currentPage, effectivePageSize]);
+
+  const answeredCount = useMemo(() => {
+    return Object.keys(answeredQuestions).length;
+  }, [answeredQuestions]);
+
+  const handleSelectOption = (opt, qKey) => {
+    setAnsweredQuestions(prev => {
+      if (prev[qKey]) return prev;
+      return { ...prev, [qKey]: opt };
+    });
+  };
 
   // 1. Loading State while checking auth
   if (authLoading) {
@@ -662,7 +682,7 @@ function MostImportantPracticeContent() {
               <option value={25}>২৫টি করে</option>
               <option value={50}>৫০টি করে</option>
               <option value={100}>১০০টি করে</option>
-              <option value="all">সবগুলো</option>
+              <option value={200}>সর্বোচ্চ ২০০টি করে</option>
             </select>
           </div>
         </div>
@@ -681,8 +701,8 @@ function MostImportantPracticeContent() {
           <div>
             <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--text-muted)', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                প্রদর্শিত হচ্ছে: <strong style={{ color: '#0f172a' }}>{pageSize === 'all' ? filteredAndSortedQuestions.length : Math.min(pageSize, displayedQuestions.length)}</strong> / {filteredAndSortedQuestions.length} টি প্রশ্ন
-                {totalPages > 1 && pageSize !== 'all' && (
+                প্রদর্শিত হচ্ছে: <strong style={{ color: '#0f172a' }}>{toBengaliNumber(displayedQuestions.length)}</strong> / {toBengaliNumber(filteredAndSortedQuestions.length)} টি প্রশ্ন
+                {totalPages > 1 && (
                   <span style={{ marginLeft: '8px' }}>
                     (পৃষ্ঠা {toBengaliNumber(currentPage)} / {toBengaliNumber(totalPages)})
                   </span>
@@ -696,19 +716,24 @@ function MostImportantPracticeContent() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {displayedQuestions.map((q, idx) => (
-                <QuestionCard
-                  key={q.id || idx}
-                  question={q}
-                  index={q.originalIndex !== undefined ? q.originalIndex : idx}
-                  mode={mode}
-                  showRepeatInfo={true}
-                />
-              ))}
+              {displayedQuestions.map((q, idx) => {
+                const qKey = q.id !== undefined && q.id !== null ? `id_${q.id}` : `idx_${q.originalIndex ?? ((currentPage - 1) * effectivePageSize + idx)}`;
+                return (
+                  <QuestionCard
+                    key={q.id || qKey}
+                    question={q}
+                    index={q.originalIndex !== undefined ? q.originalIndex : ((currentPage - 1) * effectivePageSize + idx)}
+                    mode={mode}
+                    showRepeatInfo={true}
+                    selectedOption={answeredQuestions[qKey]}
+                    onSelectOption={(opt) => handleSelectOption(opt, qKey)}
+                  />
+                );
+              })}
             </div>
 
             {/* Pagination Controls */}
-            {totalPages > 1 && pageSize !== 'all' && (
+            {totalPages > 1 && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -732,7 +757,7 @@ function MostImportantPracticeContent() {
                   }}
                 >
                   <ChevronLeft size={16} />
-                  <span>পূর্ববর্তী</span>
+                  <span>পূর্ববর্তী প্রশ্নসমূহ</span>
                 </button>
 
                 {Array.from({ length: totalPages }).map((_, i) => {
@@ -787,12 +812,21 @@ function MostImportantPracticeContent() {
                     cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  <span>পরবর্তী</span>
+                  <span>পরবর্তী প্রশ্নসমূহ</span>
                   <ChevronRight size={16} />
                 </button>
               </div>
             )}
           </div>
+        )}
+
+        {/* Floating Bottom-Left Progress Pill */}
+        {!loading && filteredAndSortedQuestions.length > 0 && (
+          <PracticeProgressPill
+            totalCount={filteredAndSortedQuestions.length}
+            answeredCount={answeredCount}
+            rangeCount={displayedQuestions.length}
+          />
         )}
       </div>
     </div>

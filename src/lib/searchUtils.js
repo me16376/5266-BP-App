@@ -14,13 +14,19 @@ const BN_TO_EN_DIGITS = {
 };
 
 export function convertDigitsToBengali(str) {
-  if (!str) return '';
+  if (str === null || str === undefined || str === '') return '';
   return String(str).replace(/[0-9]/g, d => EN_TO_BN_DIGITS[d] || d);
 }
 
 export function convertDigitsToEnglish(str) {
-  if (!str) return '';
+  if (str === null || str === undefined || str === '') return '';
   return String(str).replace(/[০-৯]/g, d => BN_TO_EN_DIGITS[d] || d);
+}
+
+export function toBengaliNumber(num) {
+  if (num === undefined || num === null || num === '' || (typeof num === 'number' && isNaN(num))) return '০';
+  const res = convertDigitsToBengali(num);
+  return res || '০';
 }
 
 // Comprehensive dictionary for common Bangladeshi job & exam search terms
